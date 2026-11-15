@@ -42,6 +42,18 @@ def decode_real(b):
     return ("-" if b[0] & 0x80 else "") + text
 
 
+def basic_name(name):
+    """Nom d'une variable ou d'une procédure de Basic07 (bv_x, bs_f, bs_f_S -> f$) ;
+    None pour les temporaires et constantes du traducteur (b07_...)."""
+    if name.startswith("b07_"):
+        return None
+    if name.startswith("bs_") and name.endswith("_S"):
+        return name[3:-2] + "$"
+    if name.startswith(("bv_", "bs_", "bt_")):
+        return name[3:]
+    return name
+
+
 class Var:
     __slots__ = ("name", "size", "chain", "signed", "space", "offset", "regs")
 
@@ -85,10 +97,17 @@ class CDebugInfo:
                 self.locals.setdefault(func, []).append(v)
             elif name in symbols:
                 self.globals.append(v)
+        # programme Basic07 : noms sans préfixe, textes en clair, BYREF par leur valeur
+        self.basic = any(n.startswith(("bv_", "bs_")) for n in symbols)
+
+    def shown(self, name):
+        return basic_name(name) if self.basic else name
 
     # ------------------------------------------------ valeurs
     def text(self, rd, addr, size, chain, signed):
         head = chain[0] if chain else ""
+        if self.basic and head.startswith("DA") and chain[1:2] == ["SC"]:
+            return self.string(rd, addr, int(re.match(r"DA(\d+)", head).group(1)))
         if head.startswith("DA"):                 # tableau : les premiers éléments
             n = int(re.match(r"DA(\d+)", head).group(1)) or 1
             esz = max(1, size // n)
@@ -107,6 +126,38 @@ class CDebugInfo:
                 return "%d '%s'" % (v, chr(v & 0xFF))
             return str(v)
         return " ".join("%02X" % rd(addr + k) for k in range(min(size, 16)))
+
+    @staticmethod
+    def string(rd, addr, cap):
+        """Texte d'une STRING de Basic07 (jusqu'au zéro final)."""
+        out = []
+        for k in range(min(cap or 256, 256)):
+            c = rd(addr + k)
+            if not c:
+                break
+            out.append(chr(c) if 32 <= c < 127 else "\\x%02X" % c)
+        return '"%s"' % "".join(out)
+
+    def deref(self, rd, ptr, chain, signed):
+        """Valeur pointée par un paramètre BYREF (ou en lecture seule) de Basic07."""
+        head = chain[0] if chain else ""
+        if head in self.reals:
+            return decode_real([rd(ptr + k) for k in range(8)])
+        if head == "SC":
+            return self.string(rd, ptr, 256)
+        size = {"SI": 2, "SS": 2, "SL": 4}.get(head)
+        if size:
+            return self.text(rd, ptr, size, chain, signed)
+        return None
+
+    def value(self, rd, addr, v):
+        if self.basic and v.chain and v.chain[0].startswith("D") and \
+                not v.chain[0].startswith("DA") and v.name.startswith("bv_"):
+            ptr = rd(addr) | rd(addr + 1) << 8
+            val = self.deref(rd, ptr, v.chain[1:], v.signed)
+            if val is not None:
+                return val
+        return self.text(rd, addr, v.size, v.chain, v.signed)
 
     def current_function(self, m):
         """(nom, adresse) de la fonction du programme qui contient PC, ou None."""
@@ -128,18 +179,20 @@ class CDebugInfo:
         rd = m.rd
         out = []
         for v in sorted(self.globals, key=lambda v: v.name):
+            if self.shown(v.name) is None:
+                continue
             a = self.symbols[v.name]
-            out.append("%s = %s   ($%04X)" % (v.name, self.text(rd, a, v.size, v.chain,
-                                                                v.signed), a))
+            out.append("%s = %s   ($%04X)" % (self.shown(v.name), self.value(rd, a, v), a))
         cur = self.current_function(m)
         if cur is None:
             return out
         name, start = cur
         local = [v for v in self.locals.get(name, [])
-                 if not v.name.startswith(("_qc_", "sloc"))]     # temporaires du traducteur, de SDCC
+                 if not v.name.startswith(("_qc_", "sloc"))     # temporaires du traducteur, de SDCC
+                 and self.shown(v.name) is not None]
         if not local:
             return out
-        out.append("— %s —" % name)
+        out.append("— %s —" % (self.shown(name) or name))
         framed = bytes(rd(start + k) for k in range(len(PROLOGUE))) == PROLOGUE
         if framed and m.pc < start + len(PROLOGUE):
             out.append("(entrée de %s : variables pas encore créées)" % name)
@@ -148,25 +201,26 @@ class CDebugInfo:
         for v in local:
             if v.space == "B":                    # sur la pile, par rapport à IX
                 if not framed:
-                    out.append("%s : (pile, sans cadre IX)" % v.name)
+                    out.append("%s : (pile, sans cadre IX)" % self.shown(v.name))
                     continue
                 a = (ix + v.offset) & 0xFFFF
-                out.append("%s = %s   (IX%+d)" % (v.name, self.text(rd, a, v.size, v.chain,
-                                                                    v.signed), v.offset))
+                out.append("%s = %s   (IX%+d)" % (self.shown(v.name), self.value(rd, a, v),
+                                                  v.offset))
             elif v.space == "R" and v.regs:       # dans des registres : valeur actuelle
                 pair = REGS.get(v.regs)
                 if pair and v.size == 2:
                     val = m.get16(pair)
                     if v.signed and val >= 0x8000:
                         val -= 0x10000
-                    out.append("%s = %d   (registre %s)" % (v.name, val, pair))
+                    out.append("%s = %d   (registre %s)" % (self.shown(v.name), val, pair))
                 elif v.size == 1 and len(v.regs) == 1:
                     val = m.r[v.regs.upper()]
                     if v.signed and val >= 0x80:
                         val -= 0x100
-                    out.append("%s = %d   (registre %s)" % (v.name, val, v.regs.upper()))
+                    out.append("%s = %d   (registre %s)" % (self.shown(v.name), val,
+                                                              v.regs.upper()))
                 else:
-                    out.append("%s : (registres %s)" % (v.name, v.regs))
+                    out.append("%s : (registres %s)" % (self.shown(v.name), v.regs))
             else:
-                out.append("%s : (optimisée par SDCC, sans place fixe)" % v.name)
+                out.append("%s : (optimisée par SDCC, sans place fixe)" % self.shown(v.name))
         return out

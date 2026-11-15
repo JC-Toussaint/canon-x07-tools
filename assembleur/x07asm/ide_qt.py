@@ -39,8 +39,8 @@ COULEURS = {   # coloration syntaxique : thème clair, thème sombre
                "registre": "#e5a55a", "etiquette": "#e0c080"},
 }
 FONDS = {"clair": ("#fff3a8", "#ffd6d6"), "sombre": ("#5a5320", "#5a2a2a")}  # en cours, arrêt
-FILTRES = ("Programmes X-07 (*.bas *.qbas *.pas *.c *.qc *.asm);;BASIC du X-07 (*.bas);;"
-           "QuickBASIC (*.qbas);;Turbo Pascal (*.pas);;C (*.c);;Quick C (*.qc);;"
+FILTRES = ("Programmes X-07 (*.bas *.qbas *.pas *.c *.qc *.b07 *.asm);;BASIC du X-07 (*.bas);;"
+           "QuickBASIC (*.qbas);;Turbo Pascal (*.pas);;C (*.c);;Quick C (*.qc);;Basic07 (*.b07);;"
            "Assembleur (*.asm);;Tous (*)")
 
 # touches de Qt -> noms de touches de tkinter (afficheur.send_key, HELD_KEYS)
@@ -597,7 +597,7 @@ class Editeur(QMainWindow):
         """Crée le programme (modèle selon l'extension) et l'ouvre."""
         ext = os.path.splitext(path)[1].lower()
         if ext not in TEMPLATES:
-            self.set_status("extension inconnue : .bas, .qbas, .pas, .c, .qc ou .asm")
+            self.set_status("extension inconnue : .bas, .qbas, .pas, .c, .qc, .b07 ou .asm")
             return False
         with open(path, "w", encoding="utf-8") as f:
             f.write(TEMPLATES[ext])
@@ -617,7 +617,7 @@ class Editeur(QMainWindow):
         """Enregistre le texte sous un autre nom, qui devient le fichier ouvert
         (les points d'arrêt sont gardés ; à recompiler)."""
         if os.path.splitext(path)[1].lower() not in TEMPLATES:
-            self.set_status("extension inconnue : .bas, .qbas, .pas, .c, .qc ou .asm")
+            self.set_status("extension inconnue : .bas, .qbas, .pas, .c, .qc, .b07 ou .asm")
             return False
         if self.session is not None:
             self.sync_breaks_from_text()

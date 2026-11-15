@@ -1,0 +1,36 @@
+' Bonjour en Basic07 : le Basic89 de la TI-89, pour le Canon X-07
+'   python3 x07asm.py run exemples/b07/bonjour.b07 --fenetre
+' Saisie d'un nom et d'un nombre, FUNCTION, réels du X-07, boucle FOR.
+
+DIM nom AS STRING * 12, n AS INTEGER, i AS INTEGER
+
+' n! en LONG (jusqu'à 12!)
+FUNCTION fact(k AS INTEGER) AS LONG
+  IF k <= 1 THEN RETURN 1
+  RETURN k * fact(k - 1)
+END FUNCTION
+
+' racine carrée par la méthode de Héron : calcul en réels (14 chiffres)
+FUNCTION heron(a AS REAL) AS REAL
+  DIM x AS REAL, k AS INTEGER
+  x = a
+  FOR k = 1 TO 8
+    x = (x + a / x) / 2
+  NEXT
+  RETURN x
+END FUNCTION
+
+CLS
+INPUT "Nom ? "; nom
+PRINT "Bonjour "; nom; " !"
+INPUT "Un nombre ? "; n
+PRINT n; "! ="; fact(n)
+PRINT "racine:"; heron(n)
+WAITKEY
+CLS
+FOR i = 1 TO 4
+  LOCATE i, i * 3
+  PRINT i; "^2 = "; i ^ 2;
+NEXT
+WAITKEY
+CLS

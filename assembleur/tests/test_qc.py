@@ -98,10 +98,12 @@ class TestQuickC(unittest.TestCase):
     printf("%s %d\\n", str(x), x == 1);
     x = 0.1 + 0.2;
     printf("%d %d\\n", x == 0.3, -x < 0);
+    x = 2;                              /* exposant entier : la ROM rend un entier */
+    printf("%s %s\\n", str(pow(x, 10)), str(pow(y, -1)));
     return 0;
 }''')
         self.assertEqual(out, " 7.7434164902523\n 9.4934164902523 9  90.12\n"
-                              " .99999999999999 0\n1 1\n")
+                              " .99999999999999 0\n1 1\n 1024  .4\n")
 
     def test_functions_by_value_and_recursion(self):
         out = run('''real fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); }

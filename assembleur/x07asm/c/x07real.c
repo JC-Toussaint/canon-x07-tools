@@ -60,7 +60,8 @@ static void r_op(unsigned char op) __naked
         call    x07r_ld
         jp      0xF9E4                  ; FOPDISP
 1$:
-        ld      hl, (_r_dst)
+        call    0xCB90                  ; FCDBL : ^ d un exposant entier rend un
+        ld      hl, (_r_dst)            ; entier ou un simple : en double
         call    x07r_st
         pop     iy
         pop     ix
