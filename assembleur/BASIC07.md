@@ -137,6 +137,7 @@ exemples/b07/          bonjour.b07 (saisie, FUNCTION, réels), params.b07 (BYREF
                        tableaux, TYPE : le params.b89 de la TI-89), courbes.b07 (sinus,
                        spirale, rectangles), chasse.b07 (jeu : flèches, INKEY$, RND, BEEP),
                        notes.b07 (carnet de notes dans un fichier en RAM),
-                       depenses.b07 (carnet de dépenses : menu, catégories, totaux, KILL)
+                       depenses.b07 (carnet de dépenses : menu, catégories, totaux, KILL),
+                       briques.b07 (casse-briques : BOX FILL, effacement, raquette)
 tests/test_b07.py      traduction, erreurs, exécution, graphismes, fichiers, débogueur
 ```
