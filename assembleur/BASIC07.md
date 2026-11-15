@@ -31,7 +31,8 @@ Le X-07 a maintenant deux BASIC structurés :
 |---|---|---|
 | Règles | celles du QuickBASIC 4.5 : paramètres BYREF par défaut | celles de Basic89 : sans mot-clé, la variable de l'appelant ne change pas |
 | Résultat | BASIC du X-07 (tapé ou lu par la ROM), ou assembleur direct | C, compilé par SDCC |
-| Points forts | une version en BASIC du X-07 ; fichiers en RAM | `TYPE`, `BYVAL`, tableaux de toute taille en paramètre ; mêmes programmes que sur la TI-89 |
+| Points forts | une version en BASIC du X-07 | `TYPE`, `BYVAL`, tableaux de toute taille en paramètre ; mêmes programmes que sur la TI-89 |
+| Fichiers en RAM | oui | oui, les mêmes : chacun relit ce que l'autre a écrit |
 
 Un programme Basic89 de la TI-89 passe sur le X-07 en changeant l'écran (20 × 4, 120 × 32 points), les touches et les nombres à virgule (voir plus bas).
 
@@ -46,6 +47,7 @@ Un programme Basic89 de la TI-89 passe sur le X-07 en changeant l'écran (20 × 
 | Opérateurs | `+ - * / \ MOD ^`, `+` joint les textes (`s += "x"` ajoute), `= <> < > <= >=` (aussi sur les textes), `AND OR NOT`, `x += 1`, `-=`, `*=`, `/=` ; nombres `12`, `2.5`, `1E-3`, `&H1F`, `&B101` |
 | Écran | `CLS`, `PRINT a; "texte"; b` (`,` : un espace), `INPUT "Nom ? "; v`, `LOCATE ligne, colonne` (1-4, 1-20), `PSET x, y [, c]`, `LINE x1, y1, x2, y2 [, c]`, `BOX x1, y1, x2, y2 [, c] [FILL]`, `CIRCLE x, y, r [, c]` : x de 0 à 119, y de 0 à 31, `c` = 0 efface ; ce qui sort de l'écran est coupé |
 | Clavier, son | `INKEY$` (la touche enfoncée, ou `""`), `GETKEY()` (attend une touche, rend son code ; flèches 28 à 31), `WAITKEY`, `BEEP` ou `BEEP note, durée` (note 1-4095, durée en 1/20 s) |
+| Fichiers | `OPEN "nom" FOR INPUT\|OUTPUT\|APPEND AS #1 [SIZE n]`, `PRINT #1, ...`, `WRITE #1, a, b`, `INPUT #1, a, b`, `LINE INPUT #1, s`, `EOF(1)`, `KILL "nom"`, `CLOSE`, `FILESPACE n` : voir plus bas |
 | Fonctions | `RND(n)` (0 à n-1), `ABS`, `MIN`, `MAX`, `INT` (partie entière par défaut), `FIX` (tronquée), `ROUND`, `SQR`, `SIN`, `COS`, `TAN`, `ATN` (radians), `EXP`, `LOG` (népérien), `PI` ; textes : `LEN`, `LEFT$`, `RIGHT$`, `MID$(s, début [, n])`, `UCASE$`, `LCASE$`, `INSTR(s, cherché)`, `CHR$`, `ASC`, `STR$(nombre)`, `VAL(texte)` (un réel) |
 
 **Nombres :**
@@ -64,11 +66,42 @@ Un programme Basic89 de la TI-89 passe sur le X-07 en changeant l'écran (20 × 
 | `IMAGE`, `SPRITE`, `TILESET`, `MAP`, `COLLIDE` | absents (le dessin passe par le second processeur, point par point) |
 | `SOUND`, `PLAY` | `BEEP note, durée` |
 | `WAITFRAME`, `DELAY`, `TICKS` | absents (pas d'horloge rapide) |
-| `SAVE`, `LOAD`, `KILL` | pas encore |
+| `SAVE`, `LOAD` (variables de la calculatrice) | fichiers en RAM du X-07, en texte : `OPEN`, `PRINT #`, `INPUT #` ; `KILL` supprime un fichier |
 | `ISIN`, `ICOS` | `SIN`, `COS` en réels |
 | STRING de 255 caractères par défaut | 80 (la RAM du X-07 est petite) ; `STRING * n` jusqu'à 255 |
 
 Les mots de Basic89 absents sont refusés avec un message qui dit quoi écrire à la place.
+
+## Fichiers en RAM
+
+Ce sont les fichiers du X-07 ([FICHIERS.md](FICHIERS.md)) : ils **survivent à l'extinction**, et le BASIC du X-07, le C et le Quick C relisent ce qu'un programme Basic07 a écrit, et inversement. Ils contiennent du texte, une ligne finissant par CR LF, comme avec `PRINT #` en BASIC.
+
+```basic
+DIM nom AS STRING * 10, note AS REAL
+OPEN "notes" FOR APPEND AS #1 SIZE 600     ' créé s'il n'existe pas
+WRITE #1, "zoe", 14.5                      ' une ligne : « zoe,14.5 »
+OPEN "notes" FOR INPUT AS #2
+WHILE NOT EOF(2)
+  INPUT #2, nom, note
+  PRINT nom; " "; note
+WEND
+```
+
+| | |
+|---|---|
+| `OPEN nom FOR mode AS #c [SIZE n]` | ouvre le fichier `nom` (6 caractères au plus, mis en majuscules) sur le canal 1 à 5. `INPUT` : lecture depuis le début (`NE Error` s'il n'existe pas) ; `OUTPUT` : fichier vidé ; `APPEND` : écriture après les données. En écriture, le fichier est créé s'il n'existe pas, avec `n` octets (256 par défaut) : comme sur le X-07, sa taille ne change plus, et écrire au-delà donne `IO Error` |
+| `PRINT #c, a; " "; b` | écrit comme `PRINT` à l'écran : `;` colle, `,` met un espace, une fin de ligne sauf après `;` ou `,` |
+| `WRITE #c, a, b, s` | écrit les valeurs séparées par des virgules, puis une fin de ligne : `INPUT #` les relit une par une |
+| `INPUT #c, a, b, s` | lit les valeurs suivantes, séparées par des espaces, des virgules, des points-virgules ou des fins de ligne, comme `INPUT #` du X-07 ; `IO Error` au-delà de la fin |
+| `LINE INPUT #c, s` | lit toute la ligne suivante (espaces et virgules compris) dans une STRING |
+| `EOF(c)` | vrai à la fin du fichier |
+| `KILL nom` | supprime le fichier (`NE Error` s'il n'existe pas) |
+| `CLOSE`, `CLOSE #c` | acceptés, sans effet : le X-07 ne ferme pas ses fichiers |
+| `FILESPACE n` | en tête du programme : taille de la zone des fichiers (1 024 octets par défaut), réservée par `FSET` à la première ouverture. Chaque fichier y prend sa taille plus 14 octets (`OM Error` sinon) |
+
+Le programme est placé sous la zone des fichiers, en haut de la RAM : le `CLEAR` affiché par la commande `b07` en tient compte. Pour savoir si un fichier existe, ouvrez-le `FOR APPEND` (il est créé s'il manque), puis `FOR INPUT`. Une valeur lue par `INPUT #` s'arrête au premier espace ou à la première virgule : pour un texte qui en contient, écrivez-le seul sur sa ligne et relisez-le par `LINE INPUT #`.
+
+Exemple : `exemples/b07/notes.b07`, un carnet de notes qui s'allonge d'un lancement à l'autre.
 
 ## Ce que fait le traducteur
 
@@ -89,7 +122,6 @@ bv_y = *(r_add(&b07_r2, (r_mul(&b07_r1, &bv_x, (r_int(&b07_r0, bv_k), &b07_r0)),
 
 ## Limites
 
-- Pas encore de fichiers en RAM (`OPEN`, `PRINT #`…).
 - Le compteur d'un `FOR` est un INTEGER ou un LONG, pas un REAL : écrivez `FOR k = 0 TO 20` puis `t = k / 10.0`.
 - Une FUNCTION ne rend pas de TYPE (passez-le BYREF à une SUB).
 - Pas de vérification des indices de tableau, comme en C.
@@ -103,6 +135,7 @@ x07asm/c/b07rt.h       bibliothèque : déclarations
 x07asm/c/b07/          bibliothèque : une fonction (ou un petit groupe) par fichier
 exemples/b07/          bonjour.b07 (saisie, FUNCTION, réels), params.b07 (BYREF, BYVAL,
                        tableaux, TYPE : le params.b89 de la TI-89), courbes.b07 (sinus,
-                       spirale, rectangles), chasse.b07 (jeu : flèches, INKEY$, RND, BEEP)
-tests/test_b07.py      traduction, erreurs, exécution, graphismes, débogueur
+                       spirale, rectangles), chasse.b07 (jeu : flèches, INKEY$, RND, BEEP),
+                       notes.b07 (carnet de notes dans un fichier en RAM)
+tests/test_b07.py      traduction, erreurs, exécution, graphismes, fichiers, débogueur
 ```

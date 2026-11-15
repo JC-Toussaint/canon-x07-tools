@@ -101,7 +101,7 @@ def _qb_line(text):
 
 # Basic07 : les mots du langage (x07asm/b07.py)
 B07_KEYWORDS = set(b07.KEYWORDS) | set(b07.TYPES) | {"REM", "TRUE", "FALSE"}
-B07_FUNCS = set(b07.STR_FUNCS) | set(b07.NUM_FUNCS) | {"RND", "GETKEY", "PI", "UBOUND",
+B07_FUNCS = set(b07.STR_FUNCS) | set(b07.NUM_FUNCS) | {"RND", "GETKEY", "PI", "UBOUND", "EOF",
                                                        "LBOUND"}
 
 

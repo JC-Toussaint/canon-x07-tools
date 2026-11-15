@@ -1,0 +1,40 @@
+' Notes en Basic07 : un carnet de notes gardé dans un fichier en RAM du X-07
+'   python3 x07asm.py run exemples/b07/notes.b07 --fenetre
+' On tape un nom et une note (nom vide pour finir) ; chaque ligne est ajoutée au
+' fichier NOTES par WRITE #, puis tout le carnet est relu par INPUT # : nombre
+' de notes, moyenne, meilleure note.  Le fichier survit à l'extinction : les
+' notes s'ajoutent d'un lancement à l'autre.  Le BASIC du X-07 le relit aussi :
+'   INIT#1,"RAM:NOTES" : INPUT#1,N$,V : PRINT N$;V
+' Un nom ne contient ni espace ni virgule (INPUT # s'y arrête).
+
+FILESPACE 1500
+DIM nom AS STRING * 10, note AS REAL, best AS STRING * 10
+DIM total AS REAL, top AS REAL, n AS INTEGER
+
+OPEN "notes" FOR APPEND AS #1 SIZE 600  ' créé au premier lancement
+CLS
+DO
+  INPUT "Nom ? "; nom
+  IF nom = "" THEN EXIT DO
+  INPUT "Note ? "; note
+  WRITE #1, nom, note
+LOOP
+
+OPEN "notes" FOR INPUT AS #2
+top = -1
+WHILE NOT EOF(2)
+  INPUT #2, nom, note
+  n += 1
+  total = total + note
+  IF note > top THEN top = note : best = nom
+WEND
+CLS
+IF n = 0 THEN
+  PRINT "carnet vide"
+ELSE
+  PRINT n; " notes"
+  PRINT "moyenne "; ROUND(total / n * 100) / 100
+  PRINT "meilleur "; best; " "; top
+END IF
+WAITKEY
+CLS

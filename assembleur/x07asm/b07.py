@@ -49,7 +49,7 @@ _TOKEN_RE = re.compile(r"""
   | (?P<num>&[Hh][0-9A-Fa-f]+|&[Bb][01]+|(?:\d+\.?\d*|\.\d+)(?:[Ee][-+]?\d+)?)
   | (?P<str>"[^"\n]*"?)
   | (?P<id>[A-Za-z_][A-Za-z0-9_]*\$?)
-  | (?P<op>\+=|-=|\*=|/=|<>|<=|>=|[-+*/\\^=<>(),;:.])
+  | (?P<op>\+=|-=|\*=|/=|<>|<=|>=|[-+*/\\^=<>(),;:.#])
 """, re.X)
 
 
@@ -89,7 +89,7 @@ def tokenize_line(text, line):
 KEYWORDS = set("""
 AND AS BOX CALL CASE CIRCLE CLS CONST DIM DO ELSE ELSEIF END EXIT FILL FOR FUNCTION IF
 LINE LOCATE LOOP MOD NEXT NOT OR PRINT PSET RETURN STEP SUB THEN TO UNTIL WAITKEY WEND
-WHILE SELECT IS TYPE INPUT INCLUDE BYVAL BYREF BEEP
+WHILE SELECT IS TYPE INPUT INCLUDE BYVAL BYREF BEEP OPEN CLOSE KILL WRITE FILESPACE
 """.split())
 
 TYPES = {"INTEGER": "int", "LONG": "long", "BOOLEAN": "bool", "REAL": "real",
@@ -98,7 +98,8 @@ STR_FUNCS = {"LEFT$", "RIGHT$", "MID$", "STR$", "CHR$", "UCASE$", "LCASE$", "LEN
              "INSTR", "VAL", "INKEY$"}
 NUM_FUNCS = {"ABS", "MIN", "MAX", "INT", "FIX", "ROUND", "SQR", "SIN", "COS", "TAN", "ATN",
              "EXP", "LOG"}
-RESERVED = {"TRUE", "FALSE", "RND", "GETKEY", "PI", "UBOUND", "LBOUND"}
+RESERVED = {"TRUE", "FALSE", "RND", "GETKEY", "PI", "UBOUND", "LBOUND", "EOF"}
+FILE_MODES = {"INPUT": "F_READ", "OUTPUT": "F_WRITE", "APPEND": "F_APPEND"}
 
 # mots de Basic89 sans équivalent sur le X-07 : message explicite
 NOT_ON_X07 = {
@@ -119,10 +120,9 @@ NOT_ON_X07 = {
     "COLLIDE": "pas de sprites sur le X-07",
     "SOUND": "BEEP note, durée (note 1-4095, durée en 1/20 s)",
     "PLAY": "BEEP note, durée (note 1-4095, durée en 1/20 s)",
-    "SAVE": "pas encore de fichiers en Basic07",
-    "LOAD": "pas encore de fichiers en Basic07",
-    "KILL": "pas encore de fichiers en Basic07",
-    "EXISTS": "pas encore de fichiers en Basic07",
+    "SAVE": "fichiers en RAM du X-07 : OPEN \"nom\" FOR OUTPUT AS #1, puis PRINT #1, ...",
+    "LOAD": "fichiers en RAM du X-07 : OPEN \"nom\" FOR INPUT AS #1, puis INPUT #1, ...",
+    "EXISTS": "ouvrez le fichier FOR APPEND (créé s'il n'existe pas), puis FOR INPUT",
     "ISIN": "SIN(x) calcule en réels (radians)",
     "ICOS": "COS(x) calcule en réels (radians)",
 }
@@ -243,6 +243,7 @@ class Compiler:
         self.tmp_n = self.rtmp_n = 0          # temporaires de l'instruction en cours
         self.tmp_max = self.rtmp_max = 0      # ... de la procédure (ou du programme)
         self.str_cap = STR_DEFAULT            # plus longue STRING du programme
+        self.file_space = None                # FILESPACE n : zone des fichiers (FSET)
 
     @property
     def tmp_size(self):
@@ -436,6 +437,8 @@ class Compiler:
             lines.append(f"static char b07_t{k}[{self.tmp_size}];")
         for k in range(self.rtmp_max):
             lines.append(f"static real b07_r{k};")
+        if self.file_space is not None:
+            lines.append(f"const unsigned int x07_fspace = {self.file_space};")
         lines.append("")
         lines += [ln.replace("@TMP@", str(self.tmp_size)) for ln in procs_code]
         lines += ["int main(void)", "{"]
@@ -795,8 +798,61 @@ class Compiler:
                 self.emit(line, f"*b07_ret = *{p.conv(e, ety, 'real')}; return;")
             else:
                 self.emit(line, f"return {p.conv(e, ety, self.proc.ret)};")
+        elif word == "PRINT" and p.more() and p.peek().is_("#"):
+            self.fprint_stmt(p, line, write=False)
+        elif word == "WRITE":
+            if not (p.more() and p.peek().is_("#")):
+                raise B07Error(line, "WRITE #canal, valeur, ... (PRINT pour l'écran)")
+            self.fprint_stmt(p, line, write=True)
         elif word == "PRINT":
             self.print_stmt(p, line)
+        elif word == "INPUT" and p.more() and p.peek().is_("#"):
+            self.finput_stmt(p, line)
+        elif word == "LINE" and p.more() and p.peek().is_("INPUT"):
+            p.next()
+            ch = p.channel()
+            p.expect_op(",")
+            name = p.expect_id()
+            target, ty = p.lvalue(name)
+            size = p.ssize
+            p.end()
+            p.writable(name)
+            if ty != "str":
+                raise B07Error(line, "LINE INPUT # lit une ligne dans une STRING")
+            self.emit(line, f"if (f_gets({ch}, {target}, {size}) < 0) x07_raise(22);")
+        elif word == "OPEN":
+            name, nty = p.expr()
+            p.same_kind("str", nty, "OPEN")
+            p.expect_word("FOR")
+            mode = p.expect_word(*FILE_MODES)
+            p.expect_word("AS")
+            ch = p.channel()
+            size = "0"
+            if p.more():
+                if p.expect_word("SIZE", "LEN") and p.more() and p.peek().is_("="):
+                    p.next()
+                size = p.conv(*p.num_expr(), "int")
+            p.end()
+            self.emit(line, f"f_open({ch}, {name}, {FILE_MODES[mode]}, {size});")
+        elif word == "CLOSE":
+            while p.more():                   # le X-07 ne ferme pas ses fichiers
+                p.channel()
+                if p.more():
+                    p.expect_op(",")
+            self.emit(line, ";")
+        elif word == "KILL":
+            name, nty = p.expr()
+            p.end()
+            p.same_kind("str", nty, "KILL")
+            self.emit(line, f"f_delete({name});")
+        elif word == "FILESPACE":
+            if self.proc or self.blocks:
+                raise B07Error(line, "FILESPACE se place en tête du programme")
+            n = p.const_expr()
+            p.end()
+            if not 64 <= n <= 20000:
+                raise B07Error(line, "FILESPACE n : de 64 à 20000 octets")
+            self.file_space = n
         elif word == "INPUT":
             if p.more() and p.peek().kind == "str":
                 prompt = c_string(p.next().val, line)
@@ -936,6 +992,61 @@ class Compiler:
         # [genre, ligne, sortie utilisée, compteur, pas, numéro de sortie, compteur en C]
         self.blocks.append(["FOR", line, False, var_tok.val.lower(), st, n, ref])
 
+    def fprint_stmt(self, p, line, write):
+        """PRINT #c, a; b (comme à l'écran) ; WRITE #c, a, b : valeurs séparées
+        par des virgules, relues une par une par INPUT #."""
+        ch = p.channel()
+        calls, newline = [], True
+        if p.more():
+            p.expect_op(",")
+        first = True
+        while p.more():
+            t = p.peek()
+            if t.is_(";", ","):
+                p.next()
+                if write and t.is_(";"):
+                    raise B07Error(line, "WRITE # sépare les valeurs par des virgules")
+                if not write:
+                    calls.append(f"f_putc({ch}, ' ');" if t.is_(",") else "")
+                newline = write
+                continue
+            newline = True
+            if write and not first:
+                calls.append(f"f_putc({ch}, ',');")
+            first = False
+            e, ty = p.expr()
+            if ty == "str":
+                calls.append(f"f_puts({ch}, {e});")
+            elif ty == "real":
+                calls.append(f"b07_fpr({ch}, {e});")
+            else:
+                p.num(ty)
+                calls.append(f"b07_fpl({ch}, {e});")
+        if newline:
+            calls.append(f"f_putc({ch}, '\\n');")
+        self.emit(line, " ".join(c for c in calls if c) or ";")
+
+    def finput_stmt(self, p, line):
+        """INPUT #c, a, b$ : valeurs suivantes du fichier (séparées par des espaces,
+        des virgules, des points-virgules ou des fins de ligne), comme sur le X-07."""
+        ch = p.channel()
+        calls = []
+        while True:
+            p.expect_op(",")
+            name = p.expect_id()
+            target, ty = p.lvalue(name)
+            p.writable(name)
+            if ty == "str":
+                calls.append(f"b07_sset({target}, {p.ssize}, f_tok({ch}));")
+            elif ty == "real":
+                calls.append(f"b07_val(&{target}, f_tok({ch}));")
+            else:
+                p.num(ty)
+                calls.append(f"{target} = b07_atol(f_tok({ch}));")
+            if not p.more():
+                break
+        self.emit(line, " ".join(calls))
+
     def print_stmt(self, p, line):
         calls, newline = [], True
         while p.more():
@@ -1057,6 +1168,15 @@ class Parser:
         if t.kind != "id":
             raise B07Error(self.line, f"nom attendu au lieu de '{t.val}'")
         return t
+
+    def channel(self):
+        """#n : numéro de canal (1 à 5, comme sur le X-07)."""
+        self.expect_op("#")
+        e, ty = self.num_expr()
+        v = int_literal(e)
+        if v is not None and not 1 <= v <= 5:
+            raise B07Error(self.line, "canal de fichier : #1 à #5")
+        return self.conv(e, ty, "int")
 
     def type_name(self):
         t = self.next()
@@ -1670,6 +1790,13 @@ class Parser:
             if len(a) != 1:
                 raise B07Error(self.line, "RND(n) : un nombre de 0 à n - 1")
             return f"b07_rnd({a[0]})", "int"
+        if up == "EOF" and not local:
+            self.expect_op("(")
+            if self.more() and self.peek().is_("#"):
+                self.next()
+            n = self.conv(*self.num_expr(), "int")
+            self.expect_op(")")
+            return f"(f_eof({n}) != 0)", "bool"
         if up == "GETKEY":
             if self.more() and self.peek().is_("("):
                 self.next()

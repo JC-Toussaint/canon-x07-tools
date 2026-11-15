@@ -72,6 +72,11 @@ class TestTranslation(unittest.TestCase):
             ("DIM s AS STRING\ns = 3", "STR$() et VAL()"),
             ("DIM x AS REAL\nPRINT x MOD 2", "MOD"),
             ("DIM r AS REAL\nFOR r = 1 TO 3\nNEXT", "INTEGER ou un LONG"),
+            ('OPEN "f" FOR INPUT AS #6', "#1 à #5"),
+            ('OPEN "f" FOR READ AS #1', "INPUT ou OUTPUT ou APPEND"),
+            ("WRITE 1, 2", "WRITE #canal"),
+            ("DIM n AS INTEGER\nLINE INPUT #1, n", "dans une STRING"),
+            ("SAVE \"f\", x", "OPEN"),
         ):
             with self.subTest(src=src):
                 with self.assertRaises(b07.B07Error) as e:
@@ -197,6 +202,44 @@ k = INKEY$
 PRINT nom; n * 2; x * 2; ASC(k); GETKEY()
 ''', keys="AB", lines=["Alexandre", "21", "1.25"])
         self.assertEqual(m.output(), "Nom ? Alexandre\n21\n1.25\nAlexa422.56566\n")
+
+    def test_ram_files(self):
+        m = run('''FILESPACE 2000
+DIM jour AS INTEGER, t AS REAL, nom AS STRING * 10, ligne AS STRING, n AS INTEGER
+OPEN "releve" FOR OUTPUT AS #1 SIZE 300
+PRINT #1, 12; " "; 18.5
+WRITE #1, 14, -2.25, "max"
+CLOSE #1
+OPEN "releve" FOR APPEND AS #1
+PRINT #1, "fin de releve"
+OPEN "releve" FOR INPUT AS #2
+INPUT #2, jour, t
+PRINT jour; ":"; t
+INPUT #2, jour, t, nom
+PRINT jour; ":"; t; " "; nom
+LINE INPUT #2, ligne
+PRINT ligne; EOF(2)
+OPEN "releve" FOR INPUT AS #3
+WHILE NOT EOF(3)
+  LINE INPUT #3, ligne
+  n += 1
+WEND
+PRINT n
+KILL "releve"
+OPEN "releve" FOR INPUT AS #1
+''')
+        self.assertEqual(m.output(), "12:18.5\n14:-2.25 max\nfin de releve1\n3\nNE Error\n")
+
+    def test_files_are_shared_with_the_basic_of_the_x07(self):
+        # le fichier écrit par Basic07, relu par le BASIC de la ROM sur la même machine
+        prog = build('''OPEN "data" FOR OUTPUT AS #1
+WRITE #1, "ada", 36.5, 7
+''')
+        m = emu.prepare_binary(prog.mem, prog.entry, "", [], 16)
+        m.run(30_000_000)
+        out, _ = emu.run_basic('10 INIT#1,"RAM:DATA":INPUT#1,N$,V,K:PRINT N$;V;K\n',
+                               machine=emu.power_on(emu.power_off(m), 16))
+        self.assertIn("ada 36.5  7", out)
 
     def test_graphics_are_clipped(self):
         m = run('''LINE -10, 5, 200, 5

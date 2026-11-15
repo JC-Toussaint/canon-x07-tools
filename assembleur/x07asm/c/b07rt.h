@@ -54,6 +54,11 @@ void b07_locate(int row, int col);
 long b07_inl(void);
 void b07_inr(real *r);
 
+/* fichiers en RAM (x07.h : f_open, f_puts, f_tok...) */
+void b07_fpl(int channel, long v);
+void b07_fpr(int channel, const real *a);
+long b07_atol(const char *s);
+
 /* graphismes : tout est coupé aux bords de l'écran (120 x 32) */
 void b07_pset(int x, int y, int c);
 void b07_line(int x1, int y1, int x2, int y2, int c);
