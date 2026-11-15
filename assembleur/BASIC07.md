@@ -93,7 +93,7 @@ WEND
 | `PRINT #c, a; " "; b` | écrit comme `PRINT` à l'écran : `;` colle, `,` met un espace, une fin de ligne sauf après `;` ou `,` |
 | `WRITE #c, a, b, s` | écrit les valeurs séparées par des virgules, puis une fin de ligne : `INPUT #` les relit une par une |
 | `INPUT #c, a, b, s` | lit les valeurs suivantes, séparées par des espaces, des virgules, des points-virgules ou des fins de ligne, comme `INPUT #` du X-07 ; `IO Error` au-delà de la fin |
-| `LINE INPUT #c, s` | lit toute la ligne suivante (espaces et virgules compris) dans une STRING |
+| `LINE INPUT #c, s` | lit toute la ligne suivante (espaces et virgules compris) dans une STRING. Après un `INPUT #`, c'est bien la ligne suivante : `INPUT #` passe la fin de ligne qui suit sa dernière valeur (le BASIC du X-07, lui, s'arrête avant, et son `LINE INPUT #` lit alors une ligne vide) |
 | `EOF(c)` | vrai à la fin du fichier |
 | `KILL nom` | supprime le fichier (`NE Error` s'il n'existe pas) |
 | `CLOSE`, `CLOSE #c` | acceptés, sans effet : le X-07 ne ferme pas ses fichiers |
@@ -101,7 +101,7 @@ WEND
 
 Le programme est placé sous la zone des fichiers, en haut de la RAM : le `CLEAR` affiché par la commande `b07` en tient compte. Pour savoir si un fichier existe, ouvrez-le `FOR APPEND` (il est créé s'il manque), puis `FOR INPUT`. Une valeur lue par `INPUT #` s'arrête au premier espace ou à la première virgule : pour un texte qui en contient, écrivez-le seul sur sa ligne et relisez-le par `LINE INPUT #`.
 
-Exemple : `exemples/b07/notes.b07`, un carnet de notes qui s'allonge d'un lancement à l'autre.
+Exemples : `exemples/b07/notes.b07`, un carnet de notes qui s'allonge d'un lancement à l'autre, et `exemples/b07/depenses.b07`, un carnet de dépenses (menu, libellés relus par `LINE INPUT #`, totaux par catégorie, effacement par `KILL`).
 
 ## Ce que fait le traducteur
 
@@ -136,6 +136,7 @@ x07asm/c/b07/          bibliothèque : une fonction (ou un petit groupe) par fic
 exemples/b07/          bonjour.b07 (saisie, FUNCTION, réels), params.b07 (BYREF, BYVAL,
                        tableaux, TYPE : le params.b89 de la TI-89), courbes.b07 (sinus,
                        spirale, rectangles), chasse.b07 (jeu : flèches, INKEY$, RND, BEEP),
-                       notes.b07 (carnet de notes dans un fichier en RAM)
+                       notes.b07 (carnet de notes dans un fichier en RAM),
+                       depenses.b07 (carnet de dépenses : menu, catégories, totaux, KILL)
 tests/test_b07.py      traduction, erreurs, exécution, graphismes, fichiers, débogueur
 ```

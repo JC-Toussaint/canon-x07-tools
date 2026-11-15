@@ -1,0 +1,131 @@
+' Dépenses en Basic07 : un carnet de dépenses gardé dans un fichier en RAM
+'   python3 x07asm.py run exemples/b07/depenses.b07 --fenetre
+'
+' Menu (une touche) :
+'   A  ajouter une dépense : catégorie (1-4), montant, libellé
+'   L  liste des dépenses, 3 par écran
+'   T  totaux par catégorie et total général
+'   E  effacer le carnet (KILL)
+'   Q  quitter
+'
+' Le fichier DEPENS survit à l'extinction ; chaque dépense y prend deux lignes :
+'   2,12.5          catégorie et montant, écrits par WRITE #, relus par INPUT #
+'   ticket de bus   le libellé, seul sur sa ligne, relu par LINE INPUT #
+'                   (il peut contenir des espaces et des virgules)
+' Le BASIC du X-07 le relit ligne par ligne :
+'   INIT#1,"RAM:DEPENS" : LINE INPUT#1,A$ : LINE INPUT#1,L$   (A$ = "2,12.5")
+' (son INPUT# s'arrête avant la fin de ligne : un LINE INPUT# qui le suit lit
+' une ligne vide ; celui de Basic07, comme le C, passe à la ligne suivante)
+
+CONST NCAT = 4
+FILESPACE 1200
+
+DIM cat(NCAT) AS STRING * 9
+DIM total(NCAT) AS REAL
+DIM k AS STRING * 1
+
+' le carnet existe-t-il ? APPEND le crée s'il manque (vide), sans rien écrire
+SUB ensure
+  OPEN "depens" FOR APPEND AS #1 SIZE 800
+END SUB
+
+FUNCTION money$(v AS REAL) AS STRING
+  RETURN STR$(ROUND(v * 100) / 100)
+END FUNCTION
+
+SUB pause
+  LOCATE 4, 9
+  PRINT "(touche)";
+  WAITKEY
+END SUB
+
+SUB add
+  DIM c AS INTEGER, m AS REAL, lib AS STRING * 18
+  CLS
+  PRINT "1 cour 2 tran 3 lois"
+  PRINT "4 autre"
+  INPUT "Categorie ? "; c
+  IF c < 1 OR c > NCAT THEN EXIT SUB
+  INPUT "Montant ? "; m
+  IF m <= 0 THEN EXIT SUB
+  INPUT "Libelle ? "; lib
+  IF lib = "" THEN lib = "-"              ' jamais de ligne vide dans le fichier
+  ensure
+  WRITE #1, c, m
+  PRINT #1, lib
+  CLS
+  PRINT "ajoute : "; money$(m)
+  pause
+END SUB
+
+SUB list
+  DIM c AS INTEGER, m AS REAL, lib AS STRING * 18, n AS INTEGER
+  ensure
+  OPEN "depens" FOR INPUT AS #2
+  CLS
+  IF EOF(2) THEN
+    PRINT "carnet vide"
+    pause
+    EXIT SUB
+  END IF
+  WHILE NOT EOF(2)
+    INPUT #2, c, m
+    LINE INPUT #2, lib
+    n += 1
+    PRINT LEFT$(cat(c), 4); " "; money$(m); " "; LEFT$(lib, 9)
+    IF n MOD 3 = 0 OR EOF(2) THEN
+      pause
+      CLS
+    END IF
+  WEND
+END SUB
+
+SUB totals
+  DIM c AS INTEGER, m AS REAL, lib AS STRING * 18, all AS REAL
+  FOR c = 1 TO NCAT
+    total(c) = 0
+  NEXT
+  ensure
+  OPEN "depens" FOR INPUT AS #2
+  WHILE NOT EOF(2)
+    INPUT #2, c, m
+    LINE INPUT #2, lib
+    total(c) = total(c) + m
+    all = all + m
+  WEND
+  CLS
+  FOR c = 1 TO NCAT
+    LOCATE ((c - 1) MOD 2) + 1, ((c - 1) \ 2) * 10 + 1
+    PRINT LEFT$(cat(c), 4); " "; money$(total(c));
+  NEXT
+  LOCATE 3, 1
+  PRINT "total "; money$(all);
+  pause
+END SUB
+
+cat(1) = "courses" : cat(2) = "transport" : cat(3) = "loisirs" : cat(4) = "autre"
+DO
+  CLS
+  PRINT "DEPENSES"
+  PRINT "A ajout   L liste"
+  PRINT "T totaux  E effacer"
+  PRINT "Q quitter";
+  k = UCASE$(CHR$(GETKEY()))
+  SELECT CASE k
+    CASE "A"
+      add
+    CASE "L"
+      list
+    CASE "T"
+      totals
+    CASE "E"
+      ensure                              ' KILL d'un fichier absent : NE Error
+      KILL "depens"
+      CLS
+      PRINT "carnet efface"
+      pause
+    CASE "Q"
+      EXIT DO
+  END SELECT
+LOOP
+CLS
