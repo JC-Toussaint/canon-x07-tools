@@ -21,15 +21,6 @@ LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "c")
 SDCC_LIB = "/usr/share/sdcc/lib/z80"
 LIB_MODULES = ("x07.c", "x07printf.c", "x07real.c", "x07rstr.c", "x07file.c", "x07ftok.c",
                "x07fsp.c")   # bibliothèque (x07.h)
-B07_DIR = os.path.join(LIB, "b07")   # Basic07 (b07rt.h) : une fonction par fichier
-
-
-def lib_sources():
-    """[(source, module)] de x07.lib ; les modules de Basic07 s'appellent b07_nom."""
-    out = [(os.path.join(LIB, f), os.path.splitext(f)[0]) for f in LIB_MODULES]
-    out += [(os.path.join(B07_DIR, f), "b07_" + os.path.splitext(f)[0])
-            for f in sorted(os.listdir(B07_DIR)) if f.endswith(".c")]
-    return out
 FSET_RESERVED = 80     # sous les fichiers : FSET y écrit la zone des chaînes et sa pile
 
 
@@ -133,17 +124,6 @@ def translate_qc(path):
         raise CError("%s:%s: %s" % (os.path.basename(path), e.line, e))
 
 
-def translate_b07(path):
-    """Texte C d'un programme Basic07 (.b07) ; CError avec fichier et ligne."""
-    from . import b07
-    with open(path, encoding="utf-8", errors="replace") as f:
-        text = f.read()
-    try:
-        return b07.translate(text, os.path.abspath(path))
-    except b07.B07Error as e:
-        raise CError("%s:%s: %s" % (e.file or os.path.basename(path), e.line, e.msg))
-
-
 def _read_map(path):
     syms = {}
     with open(path, encoding="latin-1") as f:
@@ -197,9 +177,14 @@ def _labels(rst_text):
     return labels, variables
 
 
+def lib_sources():
+    """[(source, module)] de x07.lib."""
+    return [(os.path.join(LIB, f), os.path.splitext(f)[0]) for f in LIB_MODULES]
+
+
 def _library(sdcc, sdar):
     """x07.lib compilée, gardée dans un cache tant que ses sources et SDCC ne
-    changent pas (une quarantaine de modules : quelques secondes à chaque fois)."""
+    changent pas (la recompiler prend quelques secondes à chaque fois)."""
     import hashlib
     h = hashlib.sha1()
     h.update(os.path.abspath(sdcc).encode())
@@ -260,21 +245,12 @@ def build_c(path, org="auto", top=None, min_org=0x0600, ram_top=None, debug=Fals
             src = os.path.join(tmp, name + "_qc.c")
             with open(src, "w", encoding="utf-8") as f:
                 f.write(translate_qc(path))
-        elif path.lower().endswith(".b07"):       # Basic07 : traduit en C, lignes gardées
-            src = os.path.join(tmp, name + "_b07.c")
-            with open(src, "w", encoding="utf-8") as f:
-                f.write(translate_b07(path))
         _run([sdas, "-plosgff", "crt0.rel", os.path.join(LIB, "crt0.s")], tmp,
              "démarrage crt0.s")
         out = _run([sdcc, "-mz80", "-c", "--debug"] + (DEBUG_FLAGS if debug else []) +
                    ["-I", LIB, "-I", os.path.dirname(os.path.abspath(path)), src,
                     "-o", name + ".rel"], tmp, "erreur de compilation")
-        w = _warnings(out)
-        if path.lower().endswith(".b07"):
-            # sur le C produit, pas sur le programme : code inaccessible après un
-            # RETURN, flot simplifié par l'optimiseur, paramètre inutilisé
-            w = [l for l in w if not re.search(r"warning (85|110|126):", l)]
-        warns += w
+        warns += _warnings(out)
         # bibliothèque : l'éditeur de liens n'y prend que les modules utilisés
         shutil.copy(_library(sdcc, sdar), os.path.join(tmp, "x07.lib"))
         # z80.lib copiée à côté : son chemin (« C:\Program Files\SDCC... » sous

@@ -7,7 +7,7 @@ fin) ; les lignes comptent depuis 1, les colonnes depuis 0, comme tkinter."""
 import functools
 import re
 
-from . import asm, b07, basic, pascal, qbasic, z80
+from . import asm, basic, pascal, qbasic, z80
 
 CATEGORIES = ("motcle", "fonction", "chaine", "commentaire", "numero", "directive",
               "registre", "etiquette")
@@ -25,7 +25,7 @@ _QB_TOKEN = re.compile(r'"[^"]*"?|\'.*|[A-Za-z_][A-Za-z0-9_.]*[$%!#&]?|&[HhOo][0
 
 def zones(text, kind):
     line_zones = {"bas": _bas_line, "qbas": _qb_line, "asm": _asm_line,
-                  "pas": _pas_line, "c": _c_line, "qc": _c_line, "b07": _b07_line}.get(kind)
+                  "pas": _pas_line, "c": _c_line, "qc": _c_line}.get(kind)
     if line_zones is None:
         return []
     return [(c, n, a, b) for n, line in enumerate(text.split("\n"), 1)
@@ -94,32 +94,6 @@ def _qb_line(text):
             out.append(("motcle", a, b))
         elif tok.isdigit() and not text[:a].strip():   # numéro de ligne (ancien style)
             out.append(("numero", a, b))
-        if not tok.isspace():
-            start = tok == ":"
-    return tuple(out)
-
-
-# Basic07 : les mots du langage (x07asm/b07.py)
-B07_KEYWORDS = set(b07.KEYWORDS) | set(b07.TYPES) | {"REM", "TRUE", "FALSE"}
-B07_FUNCS = set(b07.STR_FUNCS) | set(b07.NUM_FUNCS) | {"RND", "GETKEY", "PI", "UBOUND", "EOF",
-                                                       "LBOUND"}
-
-
-@functools.lru_cache(maxsize=4096)
-def _b07_line(text):
-    out, start = [], True
-    for m in _QB_TOKEN.finditer(text):
-        tok, a, b = m.group(), m.start(), m.end()
-        up = tok.upper()
-        if tok[0] == '"':
-            out.append(("chaine", a, b))
-        elif tok[0] == "'" or (up == "REM" and start):
-            out.append(("commentaire", a, len(text)))
-            break
-        elif up in B07_FUNCS:
-            out.append(("fonction", a, b))
-        elif up in B07_KEYWORDS:
-            out.append(("motcle", a, b))
         if not tok.isspace():
             start = tok == ":"
     return tuple(out)

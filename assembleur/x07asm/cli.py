@@ -288,16 +288,15 @@ def cmd_c(args):
 
 
 def cmd_qc(args):
-    """Quick C ou Basic07 : écrit le C produit (pour l'examiner), et compile."""
+    """Quick C : écrit le C produit (pour l'examiner), et compile."""
     from . import basic, ccomp
-    b07 = args.source.lower().endswith(".b07")
     try:
-        text = (ccomp.translate_b07 if b07 else ccomp.translate_qc)(args.source)
+        text = ccomp.translate_qc(args.source)
     except ccomp.CError as e:
         print("erreur : %s" % e, file=sys.stderr)
         return 1
     root = os.path.splitext(args.source)[0]
-    dest = args.output or root + ("_b07.c" if b07 else "_qc.c")
+    dest = args.output or root + "_qc.c"
     with open(dest, "w", encoding="utf-8") as f:
         f.write(text)
     print("C produit -> %s" % dest)
@@ -438,7 +437,7 @@ def cmd_run(args):
             mem = a.assemble_file(args.source)
             if a.errors:
                 raise basic.CompileError(str(a.errors[0]))
-        elif args.source.lower().endswith((".c", ".qc", ".b07")):
+        elif args.source.lower().endswith((".c", ".qc")):
             a = build_c(args.source, args.org, args.ram)
             mem = a.mem
         else:
@@ -521,7 +520,7 @@ def cmd_emu(args):
         print("erreur : --charger s'utilise avec --fenetre", file=sys.stderr)
         return 1
     src = ""
-    if args.source and args.source.lower().endswith((".asm", ".bin", ".rom", ".pas", ".c", ".qc", ".b07")):
+    if args.source and args.source.lower().endswith((".asm", ".bin", ".rom", ".pas", ".c", ".qc")):
         # un programme machine, pas un texte BASIC à taper au X-07
         print("erreur : %s n'est pas un programme BASIC ; pour le lancer :\n"
               "  python3 x07asm.py run %s --fenetre\n"
@@ -640,7 +639,7 @@ def _load_program(args):
             raise asmmod.AsmError(str(a.errors[0]))
         return mem, a.entry, max([max(mem)] + [v - 1 for k, v in a.symbols.items()
                                                if k == "VARS_END"])
-    if low.endswith((".c", ".qc", ".b07")):
+    if low.endswith((".c", ".qc")):
         prog = build_c(src, args.org or "auto", args.ram)
         return prog.mem, prog.entry, prog.end
     mem = formats.load_any(src, _num(args.org) if args.org and args.org != "auto" else None)
@@ -768,7 +767,7 @@ def load_for_debug(src, ram=16, org=None, entry=None, direct=False):
         if a.errors:
             raise asmmod.AsmError(str(a.errors[0]))
         start, listing, symbols = a.entry, a.listing, a.symbols
-    elif low.endswith((".c", ".qc", ".b07")):            # LN_n : ligne n du source C
+    elif low.endswith((".c", ".qc")):            # LN_n : ligne n du source C
         prog = build_c(src, org or "auto", ram, debug=True)
         mem, start, symbols = prog.mem, prog.entry, dict(prog.symbols)
         load_for_debug.cinfo = prog.debug
@@ -1100,17 +1099,6 @@ def main(argv=None):
                     help="mémoire du X-07 en Ko (défaut : 16)")
     qq.add_argument("--org", default="auto", help="adresse d'implantation (hexa)")
     qq.set_defaults(func=cmd_qc)
-
-    bb = sub.add_parser("b07", help="Basic07 : le Basic89 de la TI-89 pour le X-07, traduit en "
-                                    "C (examinable) puis compilé par SDCC (voir BASIC07.md)")
-    bb.add_argument("source", help="programme Basic07 (extension .b07)")
-    bb.add_argument("-o", "--output", help="C produit (défaut : NOM_b07.c)")
-    bb.add_argument("-f", "--format", help="fichiers compilés en plus, à côté du source : "
-                                           "bin,hex,lst,txt,bas")
-    bb.add_argument("--ram", type=int, choices=(8, 16, 24), default=16,
-                    help="mémoire du X-07 en Ko (défaut : 16)")
-    bb.add_argument("--org", default="auto", help="adresse d'implantation (hexa)")
-    bb.set_defaults(func=cmd_qc)
 
     q = sub.add_parser("qb", help="traduire un programme QuickBASIC en BASIC du X-07")
     q.add_argument("source", help="programme QuickBASIC (extension .qbas)")
