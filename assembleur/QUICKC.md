@@ -121,6 +121,7 @@ exemples/qc/         reels.qc (Newton, e, sinus), pret.qc (prêt, courbe) : comp
                      notes.qc (carnet de notes : moyennes, écart type, dans un fichier),
                      dichotomie.qc (cos(x) = x : à suivre au débogueur, voir DEBOGUEUR.md),
                      traceur.qc (courbes de fonctions : axes, échelle automatique),
-                     formats.qc (printf, sprintf : tableaux alignés, ticket de caisse)
+                     formats.qc (printf, sprintf : tableaux alignés, ticket de caisse),
+                     chapeau.qc (surface en relief sin(r)/r, parties cachées)
 tests/test_qc.py     traduction, calculs, fonctions, erreurs
 ```
